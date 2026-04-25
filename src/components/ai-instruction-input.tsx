@@ -10,17 +10,21 @@ import { cn } from '@/lib/utils';
 import { AIState } from '@/hooks/usePaperFormatter';
 
 interface AIInstructionInputProps {
-  onSend: (instruction: string) => Promise<void>;
+  onSend: (instruction: string, customTemplate?: any) => Promise<void>;
   aiState: AIState;
   chatHistory: { role: 'user' | 'assistant'; content: string }[];
   disabled?: boolean;
+  customTemplate?: any;
+  hasTemplate?: boolean;
 }
 
 export function AIInstructionInput({
   onSend,
   aiState,
   chatHistory,
-  disabled
+  disabled,
+  customTemplate,
+  hasTemplate
 }: AIInstructionInputProps) {
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -33,22 +37,6 @@ export function AIInstructionInput({
   }, [chatHistory]);
 
   // 处理发送
-  const handleSend = async () => {
-    if (!input.trim() || isSending || aiState.isProcessing) return;
-    
-    setIsSending(true);
-    const message = input.trim();
-    setInput('');
-    
-    try {
-      await onSend(message);
-    } finally {
-      setIsSending(false);
-      inputRef.current?.focus();
-    }
-  };
-
-  // 处理键盘事件
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -58,13 +46,29 @@ export function AIInstructionInput({
 
   // 预设指令快捷按钮
   const quickActions = [
+    { label: '按模板调整', prompt: '按照模板格式调整', isTemplate: true },
     { label: '调整行距', prompt: '将行距改为1.5倍' },
     { label: '缩进2字符', prompt: '设置首行缩进2字符' },
     { label: '居中对齐', prompt: '标题居中对齐' },
     { label: 'APA格式', prompt: '转换为APA格式' },
-    { label: '检查重复', prompt: '检查重复引用' },
-    { label: '排序文献', prompt: '按作者排序文献' }
+    { label: '检查重复', prompt: '检查重复引用' }
   ];
+
+  // 处理发送
+  const handleSend = async () => {
+    if (!input.trim() || isSending || aiState.isProcessing) return;
+    
+    setIsSending(true);
+    const message = input.trim();
+    setInput('');
+    
+    try {
+      await onSend(message, customTemplate);
+    } finally {
+      setIsSending(false);
+      inputRef.current?.focus();
+    }
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -139,7 +143,20 @@ export function AIInstructionInput({
         <div className="px-4 pb-2">
           <p className="text-xs text-muted-foreground mb-2">快捷指令：</p>
           <div className="flex flex-wrap gap-1.5">
-            {quickActions.map((action) => (
+            {/* 模板应用按钮 */}
+            {hasTemplate && (
+              <button
+                onClick={() => {
+                  setInput('按照模板格式调整');
+                  inputRef.current?.focus();
+                }}
+                className="px-2.5 py-1 text-xs rounded-full bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                按模板调整
+              </button>
+            )}
+            {/* 其他快捷按钮 */}
+            {quickActions.filter(a => !a.isTemplate).map((action) => (
               <button
                 key={action.label}
                 onClick={() => {
@@ -152,6 +169,11 @@ export function AIInstructionInput({
               </button>
             ))}
           </div>
+          {!hasTemplate && (
+            <p className="text-xs text-muted-foreground mt-2">
+              上传模板文件后，可使用"按模板调整"功能
+            </p>
+          )}
         </div>
       )}
       

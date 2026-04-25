@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
-    const { instruction, context, references } = await request.json();
+    const { instruction, context, references, customTemplate } = await request.json();
     
     if (!instruction) {
       return NextResponse.json(
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     }
     
     // 解析指令
-    const parsed = await parseInstruction(instruction, context);
+    const parsed = await parseInstruction(instruction, context, customTemplate);
     
     // 创建流式响应
     const encoder = new TextEncoder();
@@ -40,14 +40,18 @@ export async function POST(request: NextRequest) {
         // 根据动作类型生成不同响应
         const action = instruction.toLowerCase();
         
+        // 检查是否是模板应用指令
+        const isTemplateApply = action.includes('模板') && 
+          (action.includes('按') || action.includes('应用') || action.includes('调整'));
+        
         // 模拟处理过程
-        await simulateProcess(controller, encoder, parsed);
+        await simulateProcess(controller, encoder, parsed, isTemplateApply ? customTemplate : null);
         
         // 发送完成信号
         const complete = `data: ${JSON.stringify({
           type: 'complete',
           success: true,
-          message: '处理完成'
+          message: isTemplateApply ? '已按照模板格式调整完成' : '处理完成'
         })}\n\n`;
         controller.enqueue(encoder.encode(complete));
         
@@ -78,7 +82,8 @@ export async function POST(request: NextRequest) {
 async function simulateProcess(
   controller: ReadableStreamDefaultController,
   encoder: TextEncoder,
-  parsed: Awaited<ReturnType<typeof parseInstruction>>
+  parsed: Awaited<ReturnType<typeof parseInstruction>>,
+  customTemplate: any = null
 ) {
   const delays = [500, 800, 300, 600];
   let cumulativeDelay = 0;
@@ -92,7 +97,7 @@ async function simulateProcess(
     step: 1,
     total: 4,
     message: '理解指令',
-    detail: getActionDescription(parsed.action),
+    detail: customTemplate ? '识别为模板应用指令' : getActionDescription(parsed.action),
     progress: Math.round(cumulativeDelay / 2)
   })}\n\n`;
   controller.enqueue(encoder.encode(step1));
@@ -106,7 +111,7 @@ async function simulateProcess(
     step: 2,
     total: 4,
     message: '分析文档结构',
-    detail: '扫描文档格式信息',
+    detail: customTemplate ? `读取模板格式要求` : '扫描文档格式信息',
     progress: Math.round(cumulativeDelay / 2)
   })}\n\n`;
   controller.enqueue(encoder.encode(step2));
@@ -120,7 +125,7 @@ async function simulateProcess(
     step: 3,
     total: 4,
     message: '应用格式调整',
-    detail: getFormatDetails(parsed),
+    detail: customTemplate ? generateTemplateApplyDetails(customTemplate) : getFormatDetails(parsed),
     progress: Math.round(cumulativeDelay / 2)
   })}\n\n`;
   controller.enqueue(encoder.encode(step3));
@@ -134,7 +139,7 @@ async function simulateProcess(
     step: 4,
     total: 4,
     message: '验证结果',
-    detail: '检查格式一致性',
+    detail: customTemplate ? '格式调整已完成' : '检查格式一致性',
     progress: 100
   })}\n\n`;
   controller.enqueue(encoder.encode(step4));
@@ -184,4 +189,32 @@ function getFormatDetails(parsed: Awaited<ReturnType<typeof parseInstruction>>):
   };
   
   return details[action] || '应用格式调整';
+}
+
+/**
+ * 生成模板应用详情
+ */
+function generateTemplateApplyDetails(template: any): string {
+  if (!template || !template.rules) {
+    return '应用模板格式';
+  }
+  
+  const rules = template.rules;
+  const parts: string[] = [];
+  
+  if (rules.paragraph) {
+    parts.push(`行距: ${rules.paragraph.lineSpacing}倍`);
+    parts.push(`首行缩进: ${rules.paragraph.firstLineIndent}字符`);
+  }
+  
+  if (rules.font) {
+    parts.push(`字体: ${rules.font.chineseFont}/${rules.font.englishFont}`);
+    parts.push(`字号: ${rules.font.fontSize}pt`);
+  }
+  
+  if (rules.page) {
+    parts.push(`纸张: ${rules.page.paperSize}`);
+  }
+  
+  return parts.join(' | ') || '应用模板格式';
 }

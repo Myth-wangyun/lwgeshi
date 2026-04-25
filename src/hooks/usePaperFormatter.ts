@@ -44,6 +44,15 @@ export interface AppState {
   showPreview: boolean;
 }
 
+// 自定义模板规则
+export interface CustomTemplate {
+  id: string;
+  name: string;
+  fileName: string;
+  rules: any;
+  analysis: string;
+}
+
 export function usePaperFormatter() {
   // 文档状态
   const [documentState, setDocumentState] = useState<DocumentState>({
@@ -55,6 +64,9 @@ export function usePaperFormatter() {
   // 模板状态
   const [templates] = useState<Template[]>(BUILT_IN_TEMPLATES);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
+  
+  // 自定义模板状态
+  const [customTemplate, setCustomTemplate] = useState<CustomTemplate | null>(null);
   
   // 引用状态
   const [references, setReferences] = useState<Reference[]>([]);
@@ -195,7 +207,7 @@ export function usePaperFormatter() {
   /**
    * 发送AI指令
    */
-  const sendAIInstruction = useCallback(async (instruction: string) => {
+  const sendAIInstruction = useCallback(async (instruction: string, customTemplateParam?: CustomTemplate) => {
     // 添加用户消息
     setChatHistory(prev => [...prev, { role: 'user', content: instruction }]);
     
@@ -207,6 +219,9 @@ export function usePaperFormatter() {
       result: null
     });
     
+    // 使用传入的模板或全局模板
+    const templateToUse = customTemplateParam || customTemplate;
+    
     try {
       const response = await fetch('/api/ai/instruction', {
         method: 'POST',
@@ -217,7 +232,8 @@ export function usePaperFormatter() {
             currentFormat,
             documentType: documentState.document?.type
           },
-          references: references.map(r => r.rawText)
+          references: references.map(r => r.rawText),
+          customTemplate: templateToUse
         })
       });
       
@@ -333,6 +349,7 @@ export function usePaperFormatter() {
     setReferences([]);
     setValidationErrors([]);
     setChatHistory([]);
+    setCustomTemplate(null);
     setActiveTab('upload');
   }, []);
   
@@ -345,6 +362,8 @@ export function usePaperFormatter() {
     templates,
     selectedTemplate,
     setSelectedTemplate,
+    customTemplate,
+    setCustomTemplate,
     
     // 引用状态
     references,

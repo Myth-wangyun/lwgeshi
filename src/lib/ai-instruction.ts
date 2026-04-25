@@ -18,7 +18,8 @@ export async function parseInstruction(
     currentFormat?: FormatType;
     documentType?: string;
     hasReferences?: boolean;
-  }
+  },
+  customTemplate?: any
 ): Promise<AIParsedInstruction> {
   const systemPrompt = `你是一个专业的论文格式助手，负责解析用户的格式调整指令。
 
@@ -31,7 +32,8 @@ export async function parseInstruction(
 6. add_reference - 添加文献
 7. check_duplicates - 检查重复引用
 8. format_heading - 标题格式调整
-9. unknown - 无法识别的指令
+9. apply_template - 按照模板应用格式（当用户提到"按照模板"、"应用模板"时）
+10. unknown - 无法识别的指令
 
 请返回JSON格式的解析结果：
 {
@@ -47,7 +49,8 @@ export async function parseInstruction(
 注意：
 - 只识别与论文格式相关的指令
 - 提取所有可识别的参数
-- 如果是指令格式转换，需要指定fromFormat和toFormat`;
+- 如果是指令格式转换，需要指定fromFormat和toFormat
+- 如果用户提到"模板"并要求"调整"或"应用"，识别为apply_template动作`;
 
   try {
     const response = await llmClient.invoke([
@@ -62,21 +65,44 @@ export async function parseInstruction(
     return {
       action: result.action as AIActionType,
       confidence: result.confidence || 0.5,
-      params: result.params || {},
+      params: { ...result.params, customTemplate },
       originalText: instruction,
       suggestions: result.suggestions || []
     };
   } catch (error) {
     // 如果LLM解析失败，使用规则匹配作为后备
-    return fallbackParse(instruction);
+    return fallbackParse(instruction, customTemplate);
   }
 }
 
 /**
  * 后备规则匹配解析
  */
-function fallbackParse(instruction: string): AIParsedInstruction {
+function fallbackParse(instruction: string, customTemplate?: any): AIParsedInstruction {
   const lowerInstruction = instruction.toLowerCase();
+  
+  // 模板应用指令 - 优先检测
+  if (lowerInstruction.includes('模板') && 
+      (lowerInstruction.includes('按') || lowerInstruction.includes('应用') || lowerInstruction.includes('调整') || lowerInstruction.includes('格式'))) {
+    return {
+      action: 'apply_template',
+      confidence: customTemplate ? 0.95 : 0.5,
+      params: { customTemplate },
+      originalText: instruction,
+      suggestions: customTemplate ? [] : ['请先上传模板文件']
+    };
+  }
+  
+  // 按照模板调整
+  if (lowerInstruction.includes('按照模板') || lowerInstruction.includes('照着模板')) {
+    return {
+      action: 'apply_template',
+      confidence: customTemplate ? 0.95 : 0.5,
+      params: { customTemplate },
+      originalText: instruction,
+      suggestions: customTemplate ? [] : ['请先上传模板文件']
+    };
+  }
   
   // 段落格式指令
   if (lowerInstruction.includes('行距') || lowerInstruction.includes('行间距')) {

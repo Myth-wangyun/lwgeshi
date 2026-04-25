@@ -22,6 +22,7 @@ import { AIInstructionInput } from '@/components/ai-instruction-input';
 import { ReferenceList } from '@/components/reference-list';
 import { TemplateSelector } from '@/components/template-selector';
 import { ExportSettings } from '@/components/export-settings';
+import { TemplateUpload } from '@/components/template-upload';
 import { cn } from '@/lib/utils';
 
 export default function PaperFormatterPage() {
@@ -31,6 +32,8 @@ export default function PaperFormatterPage() {
     templates,
     selectedTemplate,
     setSelectedTemplate,
+    customTemplate,
+    setCustomTemplate,
     references,
     currentFormat,
     setCurrentFormat,
@@ -176,22 +179,34 @@ export default function PaperFormatterPage() {
           <main className="flex-1 min-w-0">
             {/* 上传页面 */}
             {activeTab === 'upload' && (
-              <div className="max-w-2xl mx-auto">
-                <div className="text-center mb-8">
+              <div className="space-y-8 max-w-4xl mx-auto">
+                <div className="text-center">
                   <h2 className="text-2xl font-semibold">上传您的论文</h2>
                   <p className="text-muted-foreground mt-2">
                     支持 PDF、DOCX、DOC、TXT 格式，文件大小不超过 50MB
                   </p>
                 </div>
                 
-                <FileUpload
-                  onFileSelect={uploadDocument}
-                  isLoading={documentState.isLoading}
-                  error={documentState.error}
-                />
+                {/* 模板上传区域 */}
+                <div className="bg-card rounded-lg border p-6">
+                  <TemplateUpload
+                    onTemplateLoaded={setCustomTemplate}
+                    currentTemplate={customTemplate}
+                  />
+                </div>
+                
+                {/* 论文上传区域 */}
+                <div className="bg-card rounded-lg border p-6">
+                  <h3 className="text-lg font-medium mb-4">上传您的论文</h3>
+                  <FileUpload
+                    onFileSelect={uploadDocument}
+                    isLoading={documentState.isLoading}
+                    error={documentState.error}
+                  />
+                </div>
 
                 {/* 功能介绍 */}
-                <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <FeatureCard
                     icon={Sparkles}
                     title="AI 智能辅助"
@@ -228,13 +243,17 @@ export default function PaperFormatterPage() {
                   <div className="bg-card rounded-lg border h-[500px] flex flex-col">
                     <div className="px-4 py-3 border-b bg-muted/30">
                       <h3 className="font-medium">AI 格式助手</h3>
-                      <p className="text-xs text-muted-foreground">说出您的格式调整需求</p>
+                      <p className="text-xs text-muted-foreground">
+                        {customTemplate ? '已加载模板，可使用"按模板调整"' : '说出您的格式调整需求'}
+                      </p>
                     </div>
                     <AIInstructionInput
                       onSend={sendAIInstruction}
                       aiState={aiState}
                       chatHistory={chatHistory}
                       disabled={!documentState.document}
+                      customTemplate={customTemplate}
+                      hasTemplate={!!customTemplate}
                     />
                   </div>
                 </div>
