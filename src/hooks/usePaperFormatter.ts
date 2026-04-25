@@ -97,21 +97,20 @@ export function usePaperFormatter() {
       const data = await response.json();
       
       if (data.success) {
-        // 获取完整文档内容
-        const docResponse = await fetch(`/api/document/${data.documentId}`);
-        const docData = await docResponse.json();
+        // 直接使用返回的完整文档信息
+        const fullDocument = data.document;
         
         setDocumentState({
-          document: docData.document,
+          document: fullDocument,
           isLoading: false,
           error: null
         });
         
-        setReferences(docData.document?.references || []);
+        setReferences(fullDocument?.references || []);
         
         // 自动检测模板
-        if (docData.document?.metadata?.detectedTemplate) {
-          const detected = templates.find(t => t.id === docData.document.metadata.detectedTemplate);
+        if (fullDocument?.metadata?.detectedTemplate) {
+          const detected = templates.find(t => t.id === fullDocument.metadata.detectedTemplate);
           if (detected) {
             setSelectedTemplate(detected);
           }

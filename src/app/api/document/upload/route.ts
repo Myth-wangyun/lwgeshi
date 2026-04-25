@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { parseDocument, getFileType, validateFileType, validateFileSize } from '@/lib/document-parser';
-import { Document, DocumentMetadata } from '@/lib/types';
+import { Document, DocumentMetadata, Reference } from '@/lib/types';
 
 // 临时存储（生产环境应使用数据库）
 const documentStore = new Map<string, Document>();
@@ -71,17 +71,11 @@ export async function POST(request: NextRequest) {
     // 存储文档
     documentStore.set(documentId, document);
     
+    // 返回完整文档信息（包含内容和引用）
     return NextResponse.json({
       success: true,
       documentId,
-      document: {
-        id: document.id,
-        name: document.name,
-        type: document.type,
-        size: document.size,
-        uploadTime: document.uploadTime.toISOString(),
-        metadata: document.metadata
-      },
+      document: document,  // 返回完整文档对象
       warnings: parseResult.warnings
     });
     
