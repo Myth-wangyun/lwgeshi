@@ -83,8 +83,8 @@ export function DocumentPreview({ document }: DocumentPreviewProps) {
         </div>
         <div className="p-4 max-h-96 overflow-y-auto">
           <pre className="text-sm whitespace-pre-wrap font-mono leading-relaxed">
-            {document.content.substring(0, 2000)}
-            {document.content.length > 2000 && '\n\n... (内容已截断)'}
+            {document.content ? document.content.substring(0, 2000) : '（无内容）'}
+            {document.content && document.content.length > 2000 && '\n\n... (内容已截断)'}
           </pre>
         </div>
       </div>
