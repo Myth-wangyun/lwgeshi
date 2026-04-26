@@ -3,42 +3,104 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { parseDocument, getFileType, validateFileType, validateFileSize } from '@/lib/document-parser';
+import { parseDocument, getFileType } from '@/lib/document-parser';
 import { Document, DocumentMetadata, Reference } from '@/lib/types';
 
 // 临时存储（生产环境应使用数据库）
 const documentStore = new Map<string, Document>();
 
+// 文件大小限制 (50MB)
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+
+// 允许的文件类型
+const ALLOWED_TYPES = ['pdf', 'docx', 'doc', 'txt'];
+
+/**
+ * 验证文件类型
+ */
+function validateFileType(fileName: string): { valid: boolean; error?: string } {
+  const ext = fileName.toLowerCase().split('.').pop();
+  
+  if (!ext) {
+    return { valid: false, error: '文件没有扩展名' };
+  }
+  
+  if (!ALLOWED_TYPES.includes(ext)) {
+    return { 
+      valid: false, 
+      error: `不支持的文件类型 .${ext}，仅支持 PDF、DOCX、DOC、TXT` 
+    };
+  }
+  
+  return { valid: true };
+}
+
+/**
+ * 验证文件大小
+ */
+function validateFileSize(size: number): { valid: boolean; error?: string } {
+  if (size > MAX_FILE_SIZE) {
+    const sizeMB = (MAX_FILE_SIZE / (1024 * 1024)).toFixed(0);
+    return { 
+      valid: false, 
+      error: `文件大小超过限制（最大 ${sizeMB}MB）` 
+    };
+  }
+  
+  if (size === 0) {
+    return { valid: false, error: '文件为空' };
+  }
+  
+  return { valid: true };
+}
+
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
+    const documentName = formData.get('documentName') as string || '未命名文档';
     
     if (!file) {
       return NextResponse.json(
-        { success: false, error: '未上传文件' },
+        { 
+          success: false, 
+          error: '请上传文件' 
+        },
         { status: 400 }
       );
     }
     
     // 验证文件类型
-    const fileType = getFileType(file.name);
-    if (!validateFileType(fileType)) {
+    const typeValidation = validateFileType(file.name);
+    if (!typeValidation.valid) {
       return NextResponse.json(
         { 
           success: false, 
-          error: '不支持的文件格式，请上传 PDF、DOCX 或 TXT 文件' 
+          error: typeValidation.error 
         },
         { status: 400 }
       );
     }
     
     // 验证文件大小
-    if (!validateFileSize(file.size)) {
+    const sizeValidation = validateFileSize(file.size);
+    if (!sizeValidation.valid) {
       return NextResponse.json(
         { 
           success: false, 
-          error: '文件过大，请上传小于 50MB 的文件' 
+          error: sizeValidation.error 
+        },
+        { status: 400 }
+      );
+    }
+    
+    // 获取文件类型
+    const fileType = getFileType(file.name);
+    if (!fileType) {
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: '无法识别文件类型' 
         },
         { status: 400 }
       );
@@ -48,34 +110,41 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer());
     
     // 解析文档
-    const parseResult = await parseDocument(buffer, fileType!);
+    const parseResult = await parseDocument(buffer, fileType);
     
     // 创建文档对象
-    const documentId = `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const document: Document = {
-      id: documentId,
-      name: file.name,
-      type: fileType!,
-      size: file.size,
-      uploadTime: new Date(),
+      id: `doc_${Date.now()}`,
+      name: documentName,
+      fileName: file.name,
+      fileType: fileType,
       content: parseResult.content,
+      metadata: parseResult.metadata,
       references: parseResult.references,
-      metadata: {
-        ...parseResult.metadata,
-        hasReferences: parseResult.references.length > 0,
-        referenceCount: parseResult.references.length,
-        detectedTemplate: detectTemplate(parseResult.content)
-      }
+      uploadTime: new Date(),
+      wordCount: parseResult.metadata.wordCount,
+      referenceCount: parseResult.references.length,
+      hasReferences: parseResult.metadata.hasReferences
     };
     
     // 存储文档
-    documentStore.set(documentId, document);
+    documentStore.set(document.id, document);
     
-    // 返回完整文档信息（包含内容和引用）
+    // 返回结果
     return NextResponse.json({
       success: true,
-      documentId,
-      document: document,  // 返回完整文档对象
+      document: {
+        id: document.id,
+        name: document.name,
+        fileName: document.fileName,
+        fileType: document.fileType,
+        uploadTime: document.uploadTime,
+        metadata: document.metadata,
+        referenceCount: document.referenceCount,
+        hasReferences: document.hasReferences,
+        preview: document.content.substring(0, 500)
+      },
+      references: document.references.slice(0, 10),
       warnings: parseResult.warnings
     });
     
@@ -91,34 +160,24 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 导出文档存储以供其他API使用
-export function getDocumentStore() {
-  return documentStore;
+// 获取文档列表
+export async function GET() {
+  const documents = Array.from(documentStore.values()).map(doc => ({
+    id: doc.id,
+    name: doc.name,
+    fileName: doc.fileName,
+    fileType: doc.fileType,
+    uploadTime: doc.uploadTime,
+    wordCount: doc.metadata.wordCount,
+    referenceCount: doc.referenceCount,
+    hasReferences: doc.hasReferences
+  }));
+  
+  return NextResponse.json({
+    success: true,
+    documents
+  });
 }
 
-/**
- * 简单模板检测
- */
-function detectTemplate(content: string): string | undefined {
-  const lowerContent = content.toLowerCase();
-  
-  // GB/T 7714 检测
-  if (lowerContent.includes('gb/t') || 
-      (lowerContent.includes('参考文献') && lowerContent.match(/\[\d+\]/))) {
-    return 'gb2015';
-  }
-  
-  // IEEE 检测
-  if (lowerContent.includes('[1]') && 
-      (lowerContent.includes('ieee') || lowerContent.includes('vol.'))) {
-    return 'ieee';
-  }
-  
-  // APA 检测
-  if (lowerContent.match(/\([a-z]+,\s*\d{4}/) || 
-      lowerContent.includes('doi')) {
-    return 'apa7';
-  }
-  
-  return undefined;
-}
+// 导出文档存储（供其他API使用）
+export { documentStore };

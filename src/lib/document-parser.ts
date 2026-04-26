@@ -270,3 +270,48 @@ function extractYear(text: string): string | undefined {
   const match = text.match(yearPattern);
   return match ? match[0] : undefined;
 }
+
+// 文件大小限制 (50MB)
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+
+// 允许的文件类型
+const ALLOWED_TYPES = ['pdf', 'docx', 'doc', 'txt'];
+
+/**
+ * 验证文件类型
+ */
+export function validateFileType(fileName: string): { valid: boolean; error?: string } {
+  const ext = fileName.toLowerCase().split('.').pop();
+  
+  if (!ext) {
+    return { valid: false, error: '文件没有扩展名' };
+  }
+  
+  if (!ALLOWED_TYPES.includes(ext)) {
+    return { 
+      valid: false, 
+      error: `不支持的文件类型 .${ext}，仅支持 PDF、DOCX、DOC、TXT` 
+    };
+  }
+  
+  return { valid: true };
+}
+
+/**
+ * 验证文件大小
+ */
+export function validateFileSize(size: number): { valid: boolean; error?: string } {
+  if (size > MAX_FILE_SIZE) {
+    const sizeMB = (MAX_FILE_SIZE / (1024 * 1024)).toFixed(0);
+    return { 
+      valid: false, 
+      error: `文件大小超过限制（最大 ${sizeMB}MB）` 
+    };
+  }
+  
+  if (size === 0) {
+    return { valid: false, error: '文件为空' };
+  }
+  
+  return { valid: true };
+}
