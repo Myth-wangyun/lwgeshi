@@ -6,6 +6,7 @@
     "build": "bash ./scripts/build.sh",
     "dev": "bash ./scripts/dev.sh",
     "preinstall": "npx only-allow pnpm",
+    "postinstall": "node scripts/fix-pdf-parse.js",
     "lint": "eslint",
     "start": "bash ./scripts/start.sh",
     "ts-check": "tsc -p tsconfig.json"
@@ -56,7 +57,7 @@
     "mammoth": "^1.12.0",
     "next": "16.1.1",
     "next-themes": "^0.4.6",
-    "pdf-parse": "^1.1.1",
+    "pdf-parse": "1.1.1",
     "pg": "^8.16.3",
     "react": "19.2.3",
     "react-day-picker": "^9.13.0",

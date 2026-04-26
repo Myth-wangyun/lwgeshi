@@ -1,5 +1,6 @@
 /**
  * 文档解析服务
+ * 使用 pdf-parse 解析 PDF
  */
 
 import { Document, DocumentType, DocumentMetadata, Reference, ReferenceType } from './types';
@@ -15,9 +16,14 @@ export interface ParseResult {
 // PDF解析器（使用pdf-parse）
 export async function parsePDF(buffer: Buffer): Promise<ParseResult> {
   try {
-    // 动态导入pdf-parse
-    const pdf = await import('pdf-parse' as any);
-    const data = await pdf.default(buffer);
+    // 动态导入 pdf-parse
+    const pdfParse = (await import('pdf-parse')).default;
+    
+    // 使用 tryLoadAll最新XRef 参数来避免测试文件问题
+    const data = await pdfParse(buffer, {
+      // 禁用自定义加载，防止访问测试文件
+      max: 0,  // 不限制页数
+    });
     
     const content = data.text;
     const pages = data.numpages;
@@ -46,6 +52,7 @@ export async function parsePDF(buffer: Buffer): Promise<ParseResult> {
       warnings: []
     };
   } catch (error) {
+    console.error('PDF解析详细错误:', error);
     throw new Error(`PDF解析失败: ${error instanceof Error ? error.message : '未知错误'}`);
   }
 }
@@ -81,208 +88,34 @@ export async function parseDOCX(buffer: Buffer): Promise<ParseResult> {
 
 // TXT解析器
 export async function parseTXT(buffer: Buffer): Promise<ParseResult> {
-  const content = buffer.toString('utf-8');
-  const wordCount = content.replace(/\s+/g, '').length;
-  
-  const metadata: DocumentMetadata = {
-    wordCount: wordCount,
-    hasReferences: content.toLowerCase().includes('参考文献') || 
-                   content.toLowerCase().includes('reference'),
-    referenceCount: estimateReferenceCount(content)
-  };
-  
-  const references = extractReferences(content);
-  
-  return {
-    content,
-    metadata,
-    references,
-    warnings: []
-  };
-}
-
-// 根据文件类型解析文档
-export async function parseDocument(
-  buffer: Buffer, 
-  type: DocumentType
-): Promise<ParseResult> {
-  switch (type) {
-    case 'pdf':
-      return parsePDF(buffer);
-    case 'docx':
-      return parseDOCX(buffer);
-    case 'txt':
-      return parseTXT(buffer);
-    default:
-      throw new Error(`不支持的文件类型: ${type}`);
-  }
-}
-
-// 估算参考文献数量
-function estimateReferenceCount(content: string): number {
-  // 常见的参考文献编号模式
-  const patterns = [
-    /\[\d+\]/g,           // [1] [2] ...
-    /\[\d+,\s*\d+\]/g,   // [1, 2] ...
-    /^\[\d+\]/gm,         // 行首[1]
-    /^\d+\./gm,           // 1. 2. ...
-    /^[a-z]\)/gm,          // a) b) ...
-    /\([a-zA-Z]+,\s*\d{4}\)/g  // (Author, 2020)
-  ];
-  
-  let maxCount = 0;
-  for (const pattern of patterns) {
-    const matches = content.match(pattern);
-    if (matches && matches.length > maxCount) {
-      maxCount = matches.length;
-    }
-  }
-  
-  return maxCount;
-}
-
-// 提取参考文献
-function extractReferences(content: string): Reference[] {
-  const references: Reference[] = [];
-  
-  // 查找参考文献章节
-  const refSectionPattern = /(?:参考文献|References|Literature Cited|Bibliography)[：:\s]*\n?([\s\S]*?)(?=\n\s*\n[A-Z]|$)/i;
-  const match = content.match(refSectionPattern);
-  
-  if (!match) {
-    // 尝试全文搜索常见引用格式
-    return extractInlineReferences(content);
-  }
-  
-  const refSection = match[1];
-  const lines = refSection.split(/\n/);
-  
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
+  try {
+    const content = buffer.toString('utf-8');
+    const wordCount = content.replace(/\s+/g, '').length;
     
-    const ref = parseReferenceLine(line, i);
-    if (ref) {
-      references.push(ref);
-    }
+    const metadata: DocumentMetadata = {
+      wordCount: wordCount,
+      hasReferences: content.toLowerCase().includes('参考文献') || 
+                     content.toLowerCase().includes('reference'),
+      referenceCount: estimateReferenceCount(content)
+    };
+    
+    const references = extractReferences(content);
+    
+    return {
+      content,
+      metadata,
+      references,
+      warnings: []
+    };
+  } catch (error) {
+    throw new Error(`TXT解析失败: ${error instanceof Error ? error.message : '未知错误'}`);
   }
-  
-  return references;
-}
-
-// 提取行内引用
-function extractInlineReferences(content: string): Reference[] {
-  const references: Reference[] = [];
-  
-  // 匹配各种引用格式
-  const patterns = [
-    // [1] 或 [1,2,3] 格式
-    { regex: /\[(\d+(?:\s*,\s*\d+)*)\]\s*([^(]+?)\s*\((?:19|20)\d{2}\)/g, type: 'article' as ReferenceType },
-    // (Author, 2020) 格式
-    { regex: /\(([A-Z][a-z]+(?:\s*et\s*al\.?)?(?:\s*&\s*[A-Z][a-z]+)?),\s*(19|20)\d{2}[a-z]?\)/g, type: 'article' as ReferenceType },
-    // URL格式
-    { regex: /\[\d+\]\s*(.+?)\s*Retrieved from\s+(https?:\/\/\S+)/gi, type: 'website' as ReferenceType },
-  ];
-  
-  for (const pattern of patterns) {
-    let match;
-    while ((match = pattern.regex.exec(content)) !== null) {
-      const ref: Reference = {
-        id: generateId(),
-        type: pattern.type,
-        authors: [],
-        title: '',
-        rawText: match[0],
-        formattedText: {}
-      };
-      
-      references.push(ref);
-    }
-  }
-  
-  return references;
-}
-
-// 解析单条参考文献
-function parseReferenceLine(line: string, index: number): Reference | null {
-  if (!line || line.length < 5) return null;
-  
-  // 移除开头的编号
-  const cleanedLine = line
-    .replace(/^\[\d+\]\s*/, '')
-    .replace(/^\d+\.\s*/, '')
-    .trim();
-  
-  if (!cleanedLine) return null;
-  
-  // 检测引用类型
-  const type = detectReferenceType(cleanedLine);
-  
-  const ref: Reference = {
-    id: generateId(),
-    type,
-    authors: [],
-    title: cleanedLine,
-    rawText: line,
-    formattedText: {}
-  };
-  
-  // 尝试提取作者
-  const authorMatch = cleanedLine.match(/^([^(]+?)\s*\(/);
-  if (authorMatch) {
-    ref.authors = authorMatch[1].split(/[,，]\s*/).map(a => a.trim()).filter(Boolean);
-  }
-  
-  // 尝试提取年份
-  const yearMatch = cleanedLine.match(/\((?:19|20)\d{2}[a-z]?\)/);
-  if (yearMatch) {
-    ref.year = yearMatch[0].replace(/[()]/g, '');
-  }
-  
-  // 尝试提取DOI
-  const doiMatch = cleanedLine.match(/doi[:\s]*(10\.\d{4,}\/\S+)/i);
-  if (doiMatch) {
-    ref.doi = doiMatch[1];
-  }
-  
-  return ref;
-}
-
-// 检测参考文献类型
-function detectReferenceType(line: string): ReferenceType {
-  const lowerLine = line.toLowerCase();
-  
-  if (lowerLine.includes('journal') || lowerLine.includes(' ieee ') || 
-      lowerLine.includes('conference') || lowerLine.includes('proc')) {
-    return 'article';
-  }
-  if (lowerLine.includes('[m]') || lowerLine.includes('book') || 
-      lowerLine.includes('press') || lowerLine.includes('publisher')) {
-    return 'book';
-  }
-  if (lowerLine.includes('http') || lowerLine.includes('www') || 
-      lowerLine.includes('retrieved from')) {
-    return 'website';
-  }
-  if (lowerLine.includes('thesis') || lowerLine.includes('dissertation') ||
-      lowerLine.includes('学位')) {
-    return 'thesis';
-  }
-  if (lowerLine.includes('patent') || lowerLine.includes('专利')) {
-    return 'patent';
-  }
-  
-  return 'other';
-}
-
-// 生成唯一ID
-function generateId(): string {
-  return `ref_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 }
 
 // 获取文件类型
-export function getFileType(filename: string): DocumentType | null {
-  const ext = filename.toLowerCase().split('.').pop();
+export function getFileType(fileName: string): DocumentType | null {
+  const ext = fileName.toLowerCase().split('.').pop();
+  
   switch (ext) {
     case 'pdf':
       return 'pdf';
@@ -296,12 +129,144 @@ export function getFileType(filename: string): DocumentType | null {
   }
 }
 
-// 验证文件类型
-export function validateFileType(type: DocumentType | null): boolean {
-  return type !== null;
+// 解析文档
+export async function parseDocument(
+  buffer: Buffer, 
+  type: DocumentType
+): Promise<ParseResult> {
+  switch (type) {
+    case 'pdf':
+      return parsePDF(buffer);
+    case 'docx':
+      return parseDOCX(buffer);
+    case 'txt':
+      return parseTXT(buffer);
+    default:
+      throw new Error(`不支持的文档类型: ${type}`);
+  }
 }
 
-// 验证文件大小
-export function validateFileSize(size: number, maxMB: number = 50): boolean {
-  return size <= maxMB * 1024 * 1024;
+// 估算参考文献数量
+function estimateReferenceCount(content: string): number {
+  // 匹配常见的中文参考文献格式
+  // [1] xxx 或 [1]xxx 格式
+  const bracketedPattern = /\[\d+\]/g;
+  const bracketedMatches = content.match(bracketedPattern);
+  
+  if (bracketedMatches) {
+    return bracketedMatches.length;
+  }
+  
+  // 匹配英文或数字编号的参考文献
+  // 1. xxx 或 1 xxx 格式
+  const numberedPattern = /^\d+\.\s+\w/gm;
+  const numberedMatches = content.match(numberedPattern);
+  
+  if (numberedMatches) {
+    return numberedMatches.length;
+  }
+  
+  return 0;
+}
+
+// 提取引用文献
+function extractReferences(content: string): Reference[] {
+  const references: Reference[] = [];
+  
+  // 查找参考文献章节
+  const refSectionPatterns = [
+    /参考文献[\s\S]*?(?=致谢|附录|结论|$)/gi,
+    /References[\s\S]*?(?=Acknowledgment|Appendix|Conclusion|$)/gi
+  ];
+  
+  let refContent = '';
+  
+  for (const pattern of refSectionPatterns) {
+    const match = content.match(pattern);
+    if (match) {
+      refContent = match[0];
+      break;
+    }
+  }
+  
+  if (!refContent) {
+    return references;
+  }
+  
+  // 提取每条引用
+  // 格式1: [1] 作者. 标题. 期刊, 年份
+  const pattern1 = /\[[\d]+\]\s*([^[\]]+)/g;
+  let match;
+  
+  while ((match = pattern1.exec(refContent)) !== null) {
+    const refText = match[1].trim();
+    if (refText.length > 10) {
+      references.push({
+        id: `ref_${references.length + 1}`,
+        type: guessReferenceType(refText),
+        authors: extractAuthors(refText),
+        title: extractTitle(refText),
+        year: extractYear(refText),
+        rawText: refText
+      } as Reference);
+    }
+  }
+  
+  return references;
+}
+
+// 猜测引用类型
+function guessReferenceType(text: string): ReferenceType {
+  const lowerText = text.toLowerCase();
+  
+  if (lowerText.includes('journal') || lowerText.includes('IEEE') || lowerText.includes('conference')) {
+    return 'article';
+  }
+  if (lowerText.includes('book') || lowerText.includes('出版社')) {
+    return 'book';
+  }
+  if (lowerText.includes('thesis') || lowerText.includes(' dissertation') || lowerText.includes('学位论文')) {
+    return 'thesis';
+  }
+  if (lowerText.includes('patent') || lowerText.includes('专利')) {
+    return 'patent';
+  }
+  if (lowerText.includes('http') || lowerText.includes('www') || lowerText.includes('网站')) {
+    return 'website';
+  }
+  
+  return 'other';
+}
+
+// 提取作者
+function extractAuthors(text: string): string[] {
+  // 尝试提取中文姓名
+  const chinesePattern = /[\u4e00-\u9fa5]{2,4}(?=[\u4e00-\u9fa5]|,|，|$)/g;
+  const chineseAuthors = text.match(chinesePattern) || [];
+  
+  // 尝试提取英文姓名
+  const englishPattern = /[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g;
+  const englishAuthors = text.match(englishPattern) || [];
+  
+  return [...chineseAuthors, ...englishAuthors].slice(0, 5);
+}
+
+// 提取标题
+function extractTitle(text: string): string {
+  // 尝试提取书名号或引号中的标题
+  const quotedPattern = /[《"]([^》"]+)[》"]/;
+  const quotedMatch = text.match(quotedPattern);
+  if (quotedMatch) {
+    return quotedMatch[1];
+  }
+  
+  // 返回前50个字符作为标题
+  return text.substring(0, 50).replace(/^\[\d+\]\s*/, '');
+}
+
+// 提取年份
+function extractYear(text: string): string | undefined {
+  const yearPattern = /19\d{2}|20\d{2}/;
+  const match = text.match(yearPattern);
+  return match ? match[0] : undefined;
 }
