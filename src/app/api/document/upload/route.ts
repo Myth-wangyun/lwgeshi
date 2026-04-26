@@ -118,6 +118,8 @@ export async function POST(request: NextRequest) {
       name: documentName,
       fileName: file.name,
       fileType: fileType,
+      type: fileType,
+      size: file.size,
       content: parseResult.content,
       metadata: parseResult.metadata,
       references: parseResult.references,

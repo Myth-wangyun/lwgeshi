@@ -20,6 +20,8 @@ export interface DocumentMetadata {
 export interface Document {
   id: string;
   name: string;
+  fileName?: string;
+  fileType?: DocumentType;
   type: DocumentType;
   size: number;
   uploadTime: Date;
@@ -27,6 +29,9 @@ export interface Document {
   references: Reference[];
   metadata: DocumentMetadata;
   rawFile?: Buffer;
+  referenceCount?: number;
+  hasReferences?: boolean;
+  wordCount?: number;
 }
 
 // 引用类型

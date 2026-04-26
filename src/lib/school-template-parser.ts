@@ -116,17 +116,35 @@ function extractSchoolInfo(content: string, fileName: string): SchoolInfo {
     }
   }
   
-  // 提取学院名称
-  const collegePatterns = [
-    /(?:学院|系)(?:名称)?[：:]\s*([^\n]+)/,
-    /([^\n]+学院)/
-  ];
+  // 提取学院名称 - 专门针对重庆邮电大学模板格式
+  // 格式为：学院名称  集成电路学院（重庆国际半导体学院）
+  const collegeMatch = content.match(/学院名称\s*\n?\s*([^\n]+学院[^\n]*)/);
+  if (collegeMatch) {
+    info.college = collegeMatch[1].trim();
+  } else {
+    // 通用模式：查找"XX学院"格式
+    const collegePattern = /([^\n]*学院[^\n]*)\n学生姓名/;
+    const match2 = content.match(collegePattern);
+    if (match2) {
+      info.college = match2[1].trim();
+    } else {
+      // 最后一搏：查找所有学院名称
+      const allColleges = content.match(/[^\n]+学院（[^）]+）|[^\n]+学院(?!\s*名称)/g);
+      if (allColleges) {
+        // 优先选择不是"学院名称"的
+        const validCollege = allColleges.find(c => !c.includes('学院名称') && c.length > 2);
+        if (validCollege) {
+          info.college = validCollege.trim();
+        }
+      }
+    }
+  }
   
-  for (const pattern of collegePatterns) {
-    const match = content.match(pattern);
-    if (match && !match[0].includes('学院名称')) {
-      info.college = match[1].trim();
-      break;
+  // 如果学院名被截断，尝试补全
+  if (info.college && !info.college.includes('（') && content.includes('（')) {
+    const extensionMatch = content.match(/学院（[^）]+）/);
+    if (extensionMatch && info.college.endsWith('学院')) {
+      info.college = info.college + extensionMatch[0].substring(2);
     }
   }
   
@@ -189,14 +207,15 @@ function identifyPageStructure(content: string): SchoolTemplateStructure {
     structure.hasCopyrightPage = true;
   }
   
-  // 中文摘要
-  if (lowerContent.includes('摘要') && !lowerContent.includes('abstract')) {
+  // 中文摘要 - 特别针对重庆邮电大学格式
+  // 需要原始 content 检查，因为 lowerContent 会把"摘要"变小写后和"abstract"混淆
+  const hasChineseAbstract = /[^\x00-\x7F]摘要[^\x00-\x7F]/.test(content) && !/abstract/i.test(content);
+  if (hasChineseAbstract || (content.includes('摘要') && content.includes('关键词'))) {
     structure.hasAbstractChinese = true;
   }
   
-  // 英文摘要
-  if (lowerContent.includes('abstract') ||
-      (lowerContent.includes('英文摘要') && lowerContent.includes('english'))) {
+  // 英文摘要 - 包含II Abstract或英文 Abstract 格式
+  if (/\bAbstract\b/i.test(content) || /II\s*Abstract/i.test(content)) {
     structure.hasAbstractEnglish = true;
   }
   
