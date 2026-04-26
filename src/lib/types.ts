@@ -144,6 +144,7 @@ export type AIActionType =
   | 'add_reference'
   | 'check_duplicates'
   | 'format_heading'
+  | 'apply_template'
   | 'unknown';
 
 // AI指令参数
