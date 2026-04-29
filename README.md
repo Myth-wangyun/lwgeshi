@@ -1,13 +1,13 @@
-# projects
+# 项目
 
-这是一个基于 [Next.js 16](https://nextjs.org) + [shadcn/ui](https://ui.shadcn.com) 的全栈应用项目，由扣子编程 CLI 创建。
+这是一个基于 Next.js 16 (https://nextjs.org) + shadcn/ui (https://ui.shadcn.com) 的全栈应用项目
 
-## 快速开始
+##快速开始
 
 ### 启动开发服务器
 
 ```bash
-coze dev
+舒适的开发
 ```
 
 启动后，在浏览器中打开 [http://localhost:5000](http://localhost:5000) 查看应用。
@@ -17,25 +17,25 @@ coze dev
 ### 构建生产版本
 
 ```bash
-coze build
+舒适的构建
 ```
 
 ### 启动生产服务器
 
 ```bash
-coze start
+舒适的开始
 ```
 
 ## 项目结构
 
 ```
-src/
-├── app/                      # Next.js App Router 目录
+源/
+│── app/                      # Next.js App Router 目录
 │   ├── layout.tsx           # 根布局组件
 │   ├── page.tsx             # 首页
 │   ├── globals.css          # 全局样式（包含 shadcn 主题变量）
 │   └── [route]/             # 其他路由页面
-├── components/              # React 组件目录
+│── components/              # React 组件目录
 │   └── ui/                  # shadcn/ui 基础组件（优先使用）
 │       ├── button.tsx
 │       ├── card.tsx
